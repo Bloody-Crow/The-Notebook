@@ -1,7 +1,9 @@
 # .github/workflows/release.yml
-# Builds The Notebook for Windows, macOS (Intel + Apple Silicon), and Linux
-# on every version tag (v*) push, then publishes all artifacts to a GitHub
-# Release.
+# Builds The Notebook for Windows, macOS (Apple Silicon), and Linux on every
+# version tag (v*) push, then publishes all artifacts to a GitHub Release.
+#
+# Intel Mac users: run the ARM build via Rosetta 2, or build from source.
+# See the release body for details.
 #
 # Trigger manually from the Actions tab ("Run workflow") to rebuild without
 # creating a new tag.
@@ -34,10 +36,9 @@ jobs:
             asset_name: TheNotebook-linux-x86_64.tar.gz
           - os: windows-latest
             asset_name: TheNotebook-windows-x64.zip
-          # macOS Intel (x86_64) — macos-13 is the last Intel runner.
-          - os: macos-13
-            asset_name: TheNotebook-macos-intel.zip
           # macOS Apple Silicon (arm64) — macos-14+ runners are M1.
+          # Intel Mac users can run this build via Rosetta 2, or build
+          # from source on macos-13. See README for details.
           - os: macos-14
             asset_name: TheNotebook-macos-arm64.zip
 
@@ -142,13 +143,25 @@ jobs:
             |----------|------|
             | 🪟 Windows (x64) | `TheNotebook-windows-x64.zip` |
             | 🍎 macOS (Apple Silicon — M1/M2/M3) | `TheNotebook-macos-arm64.zip` |
-            | 🍎 macOS (Intel) | `TheNotebook-macos-intel.zip` |
             | 🐧 Linux (x86_64) | `TheNotebook-linux-x86_64.tar.gz` |
 
-            > **Which macOS build do I need?** Apple Silicon users (M1/M2/M3
-            > chips, 2020+) should download `macos-arm64`. Older Intel Macs
-            > should download `macos-intel`. If unsure, check *Apple menu →
-            > About This Mac → Chip*.
+            > **Intel Mac users:** there is no native Intel build in this
+            > release. You have two options:
+            > 1. **Run the ARM build via Rosetta 2** (recommended). macOS
+            >    handles this transparently — just double-click the app as
+            >    usual. Install Rosetta first if you haven't:
+            >    ```bash
+            >    softwareupdate --install-rosetta
+            >    ```
+            > 2. **Build from source** on your Intel Mac:
+            >    ```bash
+            >    git clone https://github.com/Bloody-Crow/TheNotebook.git
+            >    cd TheNotebook
+            >    pip install -r requirements.txt pyinstaller
+            >    pyinstaller --onedir --windowed --name TheNotebook \
+            >      --collect-all PyQt6 --collect-all matplotlib \
+            >      --collect-all holidays main.py
+            >    ```
 
             ## Install
 
@@ -160,8 +173,7 @@ jobs:
                *More info → Run anyway*.
 
             ### macOS
-            1. Download the correct `.zip` for your Mac (see table above) and
-               unzip it.
+            1. Download `TheNotebook-macos-arm64.zip` and unzip it.
             2. Move `TheNotebook.app` to your Applications folder.
             3. **Gatekeeper warning**: since the app isn't notarized, the
                first launch will be blocked. Right-click the app →
@@ -169,6 +181,8 @@ jobs:
                ```bash
                xattr -dr com.apple.quarantine /Applications/TheNotebook.app
                ```
+            4. **Intel Mac only**: install Rosetta 2 first
+               (`softwareupdate --install-rosetta`) — see note above.
 
             ### Linux
             1. Download `TheNotebook-linux-x86_64.tar.gz` and extract it.
