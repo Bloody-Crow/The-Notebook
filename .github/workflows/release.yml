@@ -1,0 +1,174 @@
+# .github/workflows/release.yml
+# Builds The Notebook for Windows, macOS, and Linux on every version tag
+# (v*) push, then publishes all three artifacts to a GitHub Release.
+#
+# Trigger manually from the Actions tab ("Run workflow") to rebuild without
+# creating a new tag.
+
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag name to attach the release to (must already exist)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # Required to create releases and upload assets.
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false   # Don't cancel Linux/Windows if macOS fails.
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset_name: TheNotebook-linux-x86_64.tar.gz
+            asset_cmd: tar czf
+          - os: windows-latest
+            asset_name: TheNotebook-windows-x64.zip
+            asset_cmd: powershell Compress-Archive
+          - os: macos-latest
+            asset_name: TheNotebook-macos.zip
+            asset_cmd: zip -r -y
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build with PyInstaller (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          pyinstaller --onefile --windowed --noconfirm --name TheNotebook \
+            --collect-all PyQt6 \
+            --collect-all matplotlib \
+            --collect-all holidays \
+            main.py
+          chmod +x dist/TheNotebook
+          cd dist && tar czf ${{ matrix.asset_name }} TheNotebook
+
+      - name: Build with PyInstaller (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          pyinstaller --onefile --windowed --noconfirm --name TheNotebook `
+            --collect-all PyQt6 `
+            --collect-all matplotlib `
+            --collect-all holidays `
+            main.py
+          Compress-Archive -Path dist/TheNotebook.exe -DestinationPath dist/${{ matrix.asset_name }}
+
+      - name: Build with PyInstaller (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          # --windowed on macOS produces a proper .app bundle.
+          pyinstaller --onedir --windowed --noconfirm --name TheNotebook \
+            --collect-all PyQt6 \
+            --collect-all matplotlib \
+            --collect-all holidays \
+            main.py
+          cd dist && zip -r -y ${{ matrix.asset_name }} TheNotebook.app
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: dist/${{ matrix.asset_name }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Determine tag name
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+            echo "name=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "name=${GITHUB_REF_NAME}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -la artifacts/
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: artifacts/*
+          body: |
+            ## Downloads
+
+            | Platform | File |
+            |----------|------|
+            | 🪟 Windows (x64) | `TheNotebook-windows-x64.zip` |
+            | 🍎 macOS (Intel) | `TheNotebook-macos.zip` |
+            | 🐧 Linux (x86_64) | `TheNotebook-linux-x86_64.tar.gz` |
+
+            ## Install
+
+            ### Windows
+            1. Download `TheNotebook-windows-x64.zip` and unzip it.
+            2. Run `TheNotebook.exe`.
+            3. **SmartScreen warning**: since the app isn't code-signed,
+               Windows may show "Windows protected your PC". Click
+               *More info → Run anyway*.
+
+            ### macOS
+            1. Download `TheNotebook-macos.zip` and unzip it.
+            2. Move `TheNotebook.app` to your Applications folder.
+            3. **Gatekeeper warning**: since the app isn't notarized, the
+               first launch will be blocked. Right-click the app →
+               **Open** → confirm, **or** run in Terminal:
+               ```bash
+               xattr -dr com.apple.quarantine /Applications/TheNotebook.app
+               ```
+
+            ### Linux
+            1. Download `TheNotebook-linux-x86_64.tar.gz` and extract it.
+            2. `chmod +x TheNotebook && ./TheNotebook`
+            3. Requires glibc ≥ 2.31 and X11 or Wayland.
+
+            ## Notes
+            - The app stores all data under `~/MyJournalApp/` (or
+              `%USERPROFILE%\MyJournalApp\` on Windows).
+            - See [SECURITY.md](https://github.com/Bloody-Crow/TheNotebook/blob/main/SECURITY.md)
+              for the encryption model.
+            - To build from source instead, see the README.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
