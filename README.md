@@ -1,5 +1,7 @@
 # 📓 The Notebook
 
+[English](README.md) · [فارسی](README.fa.md)
+
 A feature-rich, **encrypted**, **bilingual** (English / Persian-Farsi) personal
 journal and diary application for the desktop. Built with Python and PyQt6.
 
