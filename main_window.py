@@ -241,10 +241,20 @@ class JournalApp(QMainWindow):
             event.accept()
 
     def eventFilter(self, obj, event):
-        if self.auto_lock_timer.isActive():
-            minutes = self.config.get("auto_lock_minutes", 15)
-            if minutes > 0:
-                self.auto_lock_timer.start(minutes * 60 * 1000)
+        # Guard against the QTimer being deleted during Qt teardown —
+        # otherwise accessing self.auto_lock_timer raises RuntimeError.
+        try:
+            if self.auto_lock_timer is not None and self.auto_lock_timer.isActive():
+                minutes = self.config.get("auto_lock_minutes", 15)
+                if minutes > 0:
+                    self.auto_lock_timer.start(minutes * 60 * 1000)
+        except RuntimeError:
+            # Timer's underlying C++ object was deleted; uninstall the filter.
+            try:
+                QApplication.instance().removeEventFilter(self)
+            except Exception:
+                pass
+            return False
         return super().eventFilter(obj, event)
 
     def auto_lock_journal(self):
@@ -905,8 +915,13 @@ class JournalApp(QMainWindow):
         self.config['minimize_to_tray'] = checked
         save_config(self.config)
         if not checked:
-            # Hide the tray icon so the user isn't left with no way to fully
-            # exit if they disable tray while the window is hidden.
+            # If the window is currently hidden (minimized to tray), show it
+            # FIRST — otherwise hiding the tray icon would strand the user
+            # with no way to bring the window back.
+            if not self.isVisible():
+                self.show()
+                self.raise_()
+                self.activateWindow()
             self.tray_icon.hide()
         else:
             self.tray_icon.show()
@@ -945,17 +960,22 @@ class JournalApp(QMainWindow):
         self.statusBar().showMessage(_tr('pass_reencrypt_progress'))
         QApplication.processEvents()
 
+        reencrypt_error = None
         try:
             re_encrypt_all(old_key, old_hmac_key, new_key, new_hmac_key)
         except Exception as e:
-            logger.exception("Re-encryption failed during set_password")
-            QMessageBox.critical(
-                self, "Error", _tr('unexpected_error').format(e)
-            )
-            self.statusBar().clearMessage()
-            return
+            # CRITICAL: do NOT bail out here. Some files may have already
+            # been re-encrypted with the new key before the exception. If we
+            # return without committing the new salt, those files become
+            # permanently unreadable (encrypted with new_key, but the app
+            # still thinks the old key is active). Instead, commit the new
+            # key anyway and report which files were skipped.
+            reencrypt_error = e
+            logger.exception("Re-encryption partially failed during set_password")
 
-        # Commit the new salt + activate the new session key.
+        # Commit the new salt + activate the new session key. This MUST
+        # happen regardless of partial failure, because files already
+        # rewritten on disk are keyed with the new key.
         self.config['salt'] = new_salt.hex()
         save_config(self.config)
         crypto.unlock(pwd, self.config['salt'])
@@ -970,7 +990,16 @@ class JournalApp(QMainWindow):
             pass  # keyring is optional
 
         self.statusBar().clearMessage()
-        QMessageBox.information(self, "Success", _tr('pass_set_success'))
+        if reencrypt_error:
+            QMessageBox.warning(
+                self, "Partial Success",
+                _tr('pass_set_success') + "\n\n"
+                + _tr('unexpected_error').format(reencrypt_error)
+                + "\n\nSome entries could not be re-encrypted and may need "
+                  "manual recovery. See the log for details."
+            )
+        else:
+            QMessageBox.information(self, "Success", _tr('pass_set_success'))
 
     def remove_password(self):
         pwd, ok = QInputDialog.getText(
@@ -1008,19 +1037,18 @@ class JournalApp(QMainWindow):
             self.statusBar().showMessage(_tr('pass_reencrypt_progress'))
             QApplication.processEvents()
 
-            # Re-encrypt with empty new key: re_encrypt_ciphertext() returns
-            # the plaintext when new_key is falsy-looking. We achieve that by
-            # passing a sentinel that the function treats as "no encryption".
-            # The cleanest path: walk files ourselves and decrypt in place.
+            # CRITICAL: if decrypt_all_to_plaintext raises partway through,
+            # some files are already plaintext but others are still encrypted
+            # with the old key. We must still commit salt=None and lock,
+            # because the already-decrypted files would otherwise be
+            # unreadable (the app would try to decrypt plaintext as if it
+            # were ciphertext). Report the partial failure to the user.
+            reencrypt_error = None
             try:
                 decrypt_all_to_plaintext(old_key, old_hmac_key)
             except Exception as e:
-                logger.exception("Re-encryption failed during remove_password")
-                QMessageBox.critical(
-                    self, "Error", _tr('unexpected_error').format(e)
-                )
-                self.statusBar().clearMessage()
-                return
+                reencrypt_error = e
+                logger.exception("decrypt_all_to_plaintext partially failed")
 
             crypto.lock()
             self.config['salt'] = None
@@ -1034,7 +1062,17 @@ class JournalApp(QMainWindow):
 
             search_index.rebuild(self.metadata)
             self.statusBar().clearMessage()
-            QMessageBox.information(self, "Success", _tr('rem_pass_success'))
+            if reencrypt_error:
+                QMessageBox.warning(
+                    self, "Partial Success",
+                    _tr('rem_pass_success') + "\n\n"
+                    + _tr('unexpected_error').format(reencrypt_error)
+                    + "\n\nSome entries could not be decrypted and remain "
+                      "encrypted with the old key. They will show as "
+                      "'[Decryption Failed]' until recovered. See the log."
+                )
+            else:
+                QMessageBox.information(self, "Success", _tr('rem_pass_success'))
         except Exception as e:
             logger.exception("remove_password failed")
             QMessageBox.critical(self, "Error", _tr('unexpected_error').format(e))
@@ -1128,10 +1166,23 @@ class JournalApp(QMainWindow):
         self.attach_list.clear()
         if rel_path in self.metadata and 'attachments' in self.metadata[rel_path]:
             for att in self.metadata[rel_path]['attachments']:
-                self.attach_list.addItem(f"📎 {att['name']} (ID:{att['id']})")
+                item = QListWidgetItem(f"📎 {att['name']}")
+                # Store the attachment ID as item data so we don't have to
+                # parse it back out of the display string (which breaks if
+                # the filename contains "(ID:").
+                item.setData(Qt.ItemDataRole.UserRole, att['id'])
+                self.attach_list.addItem(item)
 
     def open_attachment(self, item):
-        path = os.path.join(ATTACHMENTS_DIR, item.text().split("(ID:")[1].replace(")", ""))
+        att_id = item.data(Qt.ItemDataRole.UserRole)
+        if not att_id:
+            # Legacy item with no stored data — fall back to the old parse.
+            try:
+                att_id = item.text().split("(ID:")[1].replace(")", "").strip()
+            except IndexError:
+                logger.warning("Could not determine attachment ID for %r", item.text())
+                return
+        path = os.path.join(ATTACHMENTS_DIR, att_id)
         if os.path.exists(path):
             if sys.platform == "linux":
                 subprocess.call(["xdg-open", path])
@@ -1139,6 +1190,9 @@ class JournalApp(QMainWindow):
                 subprocess.call(["open", path])
             else:
                 os.startfile(path)
+        else:
+            QMessageBox.warning(self, "Attachment Missing",
+                                f"The attachment file could not be found:\n{path}")
 
     def record_audio(self):
         if not self.current_entry_path:
@@ -1942,7 +1996,12 @@ class JournalApp(QMainWindow):
                     out_dir = os.path.join(dest_dir, rel_sub)
                     os.makedirs(out_dir, exist_ok=True)
                     base = f[:-4]
-                    is_html = '<html' in content.lower() or '<' in content
+                    # Detect HTML by looking for actual HTML tags, not just '<'
+                    # (which appears in plain text like "5 < 10" or "<3").
+                    is_html = bool(re.search(
+                        r'<(?:html|body|p|div|span|b|i|u|a|ul|ol|li|h[1-6])\b',
+                        content, re.IGNORECASE
+                    ))
                     if fmt == 'html':
                         out_path = os.path.join(out_dir, f"{base}.html")
                         # Wrap plain content in a minimal HTML document.

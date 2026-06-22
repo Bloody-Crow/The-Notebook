@@ -218,6 +218,12 @@ class PasswordPromptDialog(QDialog):
             # Hold the pending password so we can finish verification when the
             # timer fires. We do NOT unlock yet.
             self._pending_pwd = pwd
+            # Stop any previous wait timer before starting a new one.
+            if self._wait_timer is not None:
+                try:
+                    self._wait_timer.stop()
+                except RuntimeError:
+                    pass
             self._wait_timer = QTimer(self)
             self._wait_timer.setSingleShot(True)
             self._wait_timer.timeout.connect(self._finish_verify_after_wait)
@@ -225,6 +231,27 @@ class PasswordPromptDialog(QDialog):
             return
 
         self._do_unlock(pwd)
+
+    def reject(self):
+        # Stop the lockout wait timer if it's running, otherwise it fires
+        # after the dialog is deleted and crashes.
+        if getattr(self, '_wait_timer', None) is not None:
+            try:
+                self._wait_timer.stop()
+            except RuntimeError:
+                pass
+            self._wait_timer = None
+        super().reject()
+
+    def closeEvent(self, event):
+        # Same cleanup as reject() for the X-button / Esc paths.
+        if getattr(self, '_wait_timer', None) is not None:
+            try:
+                self._wait_timer.stop()
+            except RuntimeError:
+                pass
+            self._wait_timer = None
+        super().closeEvent(event)
 
     def _finish_verify_after_wait(self):
         """Called when the lockout wait timer fires — now actually verify."""
