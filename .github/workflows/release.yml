@@ -55,7 +55,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -e .
           pip install pyinstaller
 
       - name: Build with PyInstaller (Linux)
@@ -65,7 +65,8 @@ jobs:
             --collect-all PyQt6 \
             --collect-all matplotlib \
             --collect-all holidays \
-            main.py
+            --collect-submodules the_notebook \
+            the_notebook/main.py
           chmod +x dist/TheNotebook
           cd dist && tar czf ${{ matrix.asset_name }} TheNotebook
 
@@ -77,7 +78,8 @@ jobs:
             --collect-all PyQt6 `
             --collect-all matplotlib `
             --collect-all holidays `
-            main.py
+            --collect-submodules the_notebook `
+            the_notebook/main.py
           Compress-Archive -Path dist/TheNotebook.exe -DestinationPath dist/${{ matrix.asset_name }}
 
       - name: Build with PyInstaller (macOS)
@@ -90,7 +92,8 @@ jobs:
             --collect-all PyQt6 \
             --collect-all matplotlib \
             --collect-all holidays \
-            main.py
+            --collect-submodules the_notebook \
+            the_notebook/main.py
           cd dist && zip -r -y ${{ matrix.asset_name }} TheNotebook.app
 
       - name: Upload build artifact

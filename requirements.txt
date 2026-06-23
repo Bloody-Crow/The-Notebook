@@ -1,11 +1,11 @@
 # The Notebook — Python dependencies
 # Install with:  pip install -r requirements.txt
-# (or:  pip install -r requirements.txt --user)
+# (or:  pip install -e .  for editable install with extras)
 
 # ── Core (required) ──────────────────────────────────────────
 PyQt6>=6.6,<7                      # GUI framework
 cryptography>=42.0,<46             # AES-GCM encryption + PBKDF2
-jdatetime>=4.1,<5                  # Jalali (Persian) calendar
+jdatetime>=4.1,<6                  # Jalali (Persian) calendar
 markdown>=3.5,<4                   # Markdown -> HTML rendering
 markdownify>=0.13,<1               # HTML -> Markdown conversion
 matplotlib>=3.8,<4                 # Statistics charts
@@ -16,8 +16,15 @@ python-dateutil>=2.8,<3           # relativedelta for activity graph
 keyring>=24.0,<26                  # OS keychain for password remember
 pyspellchecker>=0.8,<1             # In-editor spell check
 
+# ── Optional: AI assistant ───────────────────────────────────
+# No extra deps needed — uses stdlib urllib for API calls.
+# Install with: pip install the-notebook[ai]
+
+# ── Optional: MCP server ─────────────────────────────────────
+# No extra deps needed — uses stdlib for JSON-RPC over stdio.
+# Install with: pip install the-notebook[mcp]
+
 # ── Optional: audio notes ────────────────────────────────────
-# Uncomment if you want to record audio notes inside entries.
 # sounddevice>=0.4.6,<1
 # numpy>=1.26,<3
 # soundfile>=0.12,<1

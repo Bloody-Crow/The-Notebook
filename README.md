@@ -3,9 +3,57 @@
 [English](README.md) · [فارسی](README.fa.md)
 
 A feature-rich, **encrypted**, **bilingual** (English / Persian-Farsi) personal
-journal and diary application for the desktop. Built with Python and PyQt6.
+journal and diary application for the desktop — now with an **AI assistant**
+and **MCP server** for AI agent integration.
 
 > Your thoughts, your words, your keys.
+
+---
+
+## 🆕 What's New in v1.4.0
+
+### 🤖 AI Assistant
+Bring your own API key and ask questions about your journal:
+- **Ask Your Journal** — query your past entries in natural language
+- **Auto-generated summaries** — weekly or monthly digests
+- **Sentiment analysis** — track your emotional patterns over time
+- **Auto-tagging suggestions** — AI-suggested tags for new entries
+- Supports **Claude (Anthropic)**, **OpenAI (GPT)**, **Google Gemini**,
+  and **Ollama** (local, private, no API key needed)
+- API keys are **encrypted at rest** with the same AES-GCM key as your entries
+
+### 🔌 MCP Server (Model Context Protocol)
+The first encrypted journal with MCP support. Any MCP-compatible AI client
+(Claude Desktop, OpenClaw, Hermes, Cursor, etc.) can:
+- List folders, entries, and tags
+- Read and search entries
+- Create new entries and append to existing ones
+- Get journal statistics
+
+```bash
+# Start the MCP server (from the command line)
+the-notebook-mcp --password YOUR_PASS
+
+# Or via environment variable
+NOTEBOOK_PASS=YOUR_PASS the-notebook-mcp
+```
+
+### 🔒 Encrypted Attachments
+File attachments are now encrypted with AES-256-GCM — the same crypto that
+protects your entries. Your photos, audio notes, and documents are safe at
+rest. (Toggleable in Settings.)
+
+### 📓 Multiple Notebooks
+Create separate journals for Work, Personal, Dreams — each with its own
+password and folder tree. Switch between them from the Data menu.
+
+### 🏗️ Architecture Improvements
+- **PyPI package** — `pip install the-notebook`
+- **XDG-compliant paths** on Linux (`~/.local/share/TheNotebook/`)
+- **Config migration system** — automatic upgrades between versions
+- **Threaded operations** — no more UI freezes during re-encryption
+- **Proper logging** — `app.log` with rotation for debugging
+- **Package structure** — proper Python package, not flat scripts
 
 ---
 
@@ -19,247 +67,196 @@ journal and diary application for the desktop. Built with Python and PyQt6.
 - 🔒 **Auto-lock** after a configurable period of inactivity; keys are
   zeroed from memory on lock.
 - 🛡️ **Exponential backoff** on failed unlock attempts (non-blocking).
-- 🔗 Optional **OS keyring** integration (macOS Keychain / Windows
-  Credential Manager / libsecret) so you don't have to retype your
-  password every launch.
+- 🔗 Optional **OS keyring** integration.
 - 🔄 **Safe password change** — setting, changing, or removing the password
   re-encrypts every entry *and* every history snapshot in place.
+- 🔒 **Encrypted attachments** — files attached to entries are encrypted
+  with the same AES-GCM key as the entries themselves.
+
+### AI Assistant (NEW in v1.4.0)
+- 🤖 **Ask Your Journal** — natural-language Q&A about your past entries.
+- 📅 **Auto-generated summaries** — weekly or monthly digests.
+- 💭 **Sentiment analysis** — track your emotional patterns.
+- 🏷️ **Auto-tagging suggestions** — AI-suggested tags for new entries.
+- 🔑 **Bring your own API key** — supports Claude, OpenAI, Gemini, Ollama.
+- 🔒 API keys **encrypted at rest** with your journal password.
+- 🤖 **No vendor lock-in** — switch providers anytime.
+
+### MCP Server (NEW in v1.4.0)
+- 🔌 Expose your journal to any MCP-compatible AI client.
+- 📖 Read tools: list folders, entries, tags; search; read; statistics.
+- ✏️ Write tools: create entries, append to entries.
+- 🔒 Requires the journal to be unlocked (password-gated).
+- 🖥️ Runs as a standalone process via `the-notebook-mcp`.
 
 ### Writing
 - 📝 Rich-text editor with bold / italic / underline / strikethrough,
   bullet and numbered lists.
-- 🖼️ **Drag-and-drop images** directly into entries (embedded as base64).
-- 🎙️ **Audio notes** — record voice memos inline (optional; requires
-  `sounddevice`).
-- 📎 **File attachments** of any type.
-- 🌐 Three editor views: **WYSIWYG**, **HTML source**, and **Markdown
-  preview**.
-- 🔄 **Auto-save** every 30 seconds; manual save with `Ctrl+S`.
-- 🔤 Optional in-editor **spell check** (requires `pyspellchecker`).
+- 🖼️ **Drag-and-drop images** directly into entries.
+- 🎙️ **Audio notes** — record voice memos inline (optional).
+- 📎 **File attachments** (now encrypted!) of any type.
+- 🌐 Three editor views: **WYSIWYG**, **HTML source**, **Markdown preview**.
+- 🔄 **Auto-save** every 30 seconds.
+- 🔤 Optional **spell check**.
 
 ### Organization
-- 📁 Folders and dated entries (`YYYY-MM-DD_N.txt`).
-- 🏷️ Tags, ⭐ favorites, and 😊 mood tracking.
-- 🗑️ **Soft-delete trash** with restore (original path preserved via
-  sidecar metadata, so even folder names containing underscores restore
-  correctly).
-- 📜 **Version history** — every save snapshots the previous version to
-  `.history/`, with one-click restore.
+- 📁 Folders and dated entries.
+- 🏷️ Tags, ⭐ favorites, 😊 mood tracking.
+- 🗑️ **Soft-delete trash** with restore.
+- 📜 **Version history** with one-click restore.
+- 📓 **Multiple notebooks** — separate journals with separate passwords.
 
 ### Calendars & search
-- 🗓️ Dual calendars: **Gregorian** and a hand-built **Jalali (Persian
-  Solar Hijri)** calendar widget, both with entry-count heatmaps.
+- 🗓️ Dual calendars: **Gregorian** and a custom **Jalali (Persian)** calendar.
 - 🎉 Holiday / event labels for both Iranian and US calendars.
-- 🔍 **Full-text search** via an inverted index (tokenizes English +
-  Persian/Arabic script correctly).
-- ⌨️ **Command palette** (`Ctrl+Shift+P`) for keyboard-driven access to
-  every action.
+- 🔍 **Full-text search** via an inverted index.
+- ⌨️ **Command palette** (`Ctrl+Shift+P`).
 - 🔎 Quick search bar (`Ctrl+F`).
 
 ### Insights & sync
-- 📊 **Statistics**: activity graph (last 12 months), tag cloud, per-folder
-  breakdown, mood distribution pie chart.
+- 📊 **Statistics**: activity graph, tag cloud, per-folder breakdown, mood chart.
 - 💭 **Daily writing prompts** (20 each in English and Persian).
-- 📆 **"On This Day"** memories from previous years.
-- 🖼️ **Image gallery** across all entries.
-- 🔄 **Folder sync** via Markdown (export / import / two-way).
-- 💾 **Backup & restore** to/from zip (with safe temp-verify-then-replace).
-- 📤 **Batch export** all entries to HTML or Markdown.
-- 📥 **Import** a folder of `.md` / `.txt` notes.
-
-### UX
-- 🌗 **Dark / Light / Auto (day-night) / Custom color** themes.
-- ↪️ Full **RTL layout** when Persian is selected.
-- 📌 **System tray** integration with minimize-to-tray (toggleable).
-- ⌨️ Extensive keyboard shortcuts.
+- 📆 **"On This Day"** memories.
+- 🔄 **Folder sync** via Markdown.
+- 💾 **Backup & restore** to/from zip.
+- 📤 **Batch export** to HTML or Markdown.
 
 ---
 
 ## 🚀 Installation
 
-### Prerequisites
-- **Python 3.10 or newer** (tested on 3.10, 3.11, 3.12).
-- A graphical desktop (Windows, macOS, or Linux/X11/Wayland).
+### Option 1: Download a pre-built binary (easiest)
+Go to the [Releases page](https://github.com/Bloody-Crow/The-Notebook/releases)
+and download the appropriate file for your platform.
 
-### Steps
-
+### Option 2: Install from PyPI
 ```bash
-# 1. Clone the repository
-git clone https://github.com/Bloody-Crow/TheNotebook.git
-cd TheNotebook
+pip install the-notebook
+the-notebook   # launch the app
 
-# 2. (Recommended) Create and activate a virtual environment
-python -m venv .venv
-# On Windows:
-.venv\Scripts\activate
-# On macOS/Linux:
-source .venv/bin/activate
+# With AI support:
+pip install the-notebook[ai]
 
-# 3. Install dependencies
-pip install -r requirements.txt
+# With everything (AI, MCP, audio, keyring, spellcheck):
+pip install the-notebook[all]
 
-# 4. Run the app
-python main.py
+# To run the MCP server:
+pip install the-notebook[mcp]
+the-notebook-mcp --password YOUR_PASS
 ```
 
-On first launch you'll be asked to choose a language (English or فارسی),
-then optionally set a password. If you set a password, all future entries
-are encrypted at rest; if you skip it, entries are stored as plaintext.
-
-### Optional extras
-
+### Option 3: Build from source
 ```bash
-# OS keychain support (remember password between launches)
-pip install keyring
-
-# In-editor spell check
-pip install pyspellchecker
-
-# Audio note recording
-pip install sounddevice numpy soundfile
+git clone https://github.com/Bloody-Crow/The-Notebook.git
+cd The-Notebook
+pip install -e .
+the-notebook
 ```
 
 ---
 
-## 📖 Usage
+## 🤖 AI Assistant Setup
 
-### Creating your first entry
-1. Click **+ New Folder** in the left pane and name it (e.g. `Personal`).
-2. Pick a date on the calendar.
-3. Click **+ New Entry ▾** → **Blank Entry** (or pick a template).
-4. Write your entry, add tags/mood if you like, and click **Save Entry**
-   (or just press `Ctrl+S` — autosave also runs every 30 seconds).
+1. Open the app → **Settings → AI Assistant Settings...**
+2. Choose your provider (Claude / OpenAI / Gemini / Ollama).
+3. Paste your API key (it's encrypted with your journal password).
+4. Optionally override the model name or set a custom base URL (for Ollama).
+5. Use **Data → Ask Your Journal...** to ask questions about your entries.
+6. Use **Data → Generate Summary...** for weekly/monthly digests.
 
-### Setting / changing / removing the password
-- **Security ▸ Set / Change Password** — sets a new password and
-  re-encrypts all existing entries (and history) with the new key.
-- **Security ▸ Remove Password** — decrypts everything back to plaintext.
-  You'll get a warning first, because existing history snapshots that were
-  encrypted under the old password can no longer be read without it.
+### Supported providers
+| Provider | API Key Needed | Model Example |
+|----------|---------------|---------------|
+| Claude (Anthropic) | Yes | `claude-sonnet-4-20250514` |
+| OpenAI (GPT) | Yes | `gpt-4o` |
+| Google Gemini | Yes | `gemini-1.5-pro` |
+| Ollama (local) | No | `llama3.2` |
 
-### Keyboard shortcuts
-| Shortcut         | Action                |
-|------------------|-----------------------|
-| `Ctrl+S`         | Save current entry    |
-| `Ctrl+F`         | Open search           |
-| `Ctrl+Shift+P`   | Command palette       |
+---
 
-### Where is my data stored?
-All journal data lives under `~/MyJournalApp/` (or
-`%USERPROFILE%\MyJournalApp\` on Windows):
+## 🔌 MCP Server Setup
 
-```
-~/MyJournalApp/
-├── config.json          # app settings (theme, salt, auto-lock, …)
-├── metadata.json        # tags, moods, favorites, attachments per entry
-├── .search_index.json   # inverted index for full-text search
-├── .templates/          # reusable entry templates
-├── .attachments/        # attached files (NOT encrypted)
-├── .history/            # version snapshots + deleted-folder backups
-├── .trash/              # soft-deleted entries (+ sidecar .meta files)
-└── <YourFolder>/
-    └── 2024-03-15_1.txt # an entry (encrypted if a password is set)
+The MCP server lets AI agents (Claude Desktop, OpenClaw, Hermes, Cursor, etc.)
+read and write your journal entries.
+
+### Starting the server
+```bash
+# If your journal has no password:
+the-notebook-mcp
+
+# If your journal is encrypted:
+the-notebook-mcp --password YOUR_PASS
+
+# Or via environment variable:
+NOTEBOOK_PASS=YOUR_PASS the-notebook-mcp
 ```
 
-> ⚠️ **Back this directory up.** Use **Data ▸ Backup Journal** to produce a
-> zip. Note that the zip itself is *not* encrypted — store it on encrypted
-> media.
+### Connecting from Claude Desktop
+Add to your `claude_desktop_config.json`:
+```json
+{
+  "mcpServers": {
+    "the-notebook": {
+      "command": "the-notebook-mcp",
+      "args": ["--password", "YOUR_PASS"]
+    }
+  }
+}
+```
+
+### Available tools
+| Tool | Description |
+|------|-------------|
+| `list_folders` | List all journal folders |
+| `list_entries` | List entries in a folder (optionally by date) |
+| `read_entry` | Read the full content of an entry |
+| `search_entries` | Full-text search across all entries |
+| `create_entry` | Create a new journal entry |
+| `append_to_entry` | Append text to an existing entry |
+| `list_tags` | List all tags |
+| `get_statistics` | Get journal statistics |
+
+---
+
+## 📦 For Developers
+
+### Run the test suite
+```bash
+pip install -e ".[dev]"
+pytest tests/ -v
+```
+
+### Package structure
+```
+the_notebook/
+├── __init__.py        # Package metadata
+├── __main__.py        # python -m the_notebook entry point
+├── main.py            # Application entry point
+├── config.py          # Paths, config, migration, logging
+├── crypto.py          # AES-GCM + HMAC encryption (text + binary)
+├── models.py          # File I/O, search index, re-encryption
+├── i18n.py            # Translations + Persian calendar events
+├── widgets.py         # RichTextEditor + PersianCalendarWidget
+├── dialogs.py         # All QDialog subclasses
+├── main_window.py     # JournalApp main window
+├── notebooks.py       # Multi-notebook manager
+├── ai.py              # AI assistant (Claude/OpenAI/Gemini/Ollama)
+├── mcp_server.py      # MCP server for AI agent integration
+└── workers.py         # Threading utilities
+```
 
 ---
 
 ## 🔒 Security
 
-See **[SECURITY.md](SECURITY.md)** for the full threat model, cryptographic
-design, and what is / isn't encrypted.
+See **[SECURITY.md](SECURITY.md)** for the full threat model.
 
 **Short version:**
 - Entry **text** is encrypted with AES-256-GCM + HMAC-SHA256.
-- **Filenames, folder names, tags, moods, favorites, attachments, and the
-  search index are NOT encrypted.**
-- The app protects against casual inspection of files on disk, not against
-  a determined attacker with full disk or memory access.
-
----
-
-## 🌍 Internationalization
-
-The app ships with full **English** and **Persian (فارسی)** translations,
-including:
-- A complete string table in `i18n.py`.
-- Automatic **RTL layout** when Persian is selected.
-- A custom **Jalali calendar** widget (`widgets.PersianCalendarWidget`)
-  with correct month lengths and leap-year handling.
-- Iranian holiday/event labels (Nowruz, Yalda, etc.) plus Islamic holiday
-  names mapped to Farsi.
-
-To add a third language, add a new key to `TRANSLATIONS` in `i18n.py` and
-a language button in `LanguageDialog` (`dialogs.py`).
-
----
-
-## 🏗️ Architecture
-
-The codebase is intentionally split into Qt-free pure-Python modules (fully
-unit-testable) and Qt-dependent UI modules:
-
-```
-config.py      pure Python   paths, config/metadata JSON I/O
-crypto.py      no Qt deps    AES-GCM + HMAC, key derivation, re-encryption
-models.py      no Qt deps    entry/folder file I/O, inverted search index
-i18n.py        translations + Persian calendar event data
-widgets.py     RichTextEditor + PersianCalendarWidget
-dialogs.py     all QDialog subclasses
-main_window.py JournalApp — the main window
-main.py        entry point
-tests/         pytest suite for crypto / models / config
-```
-
-Dependency direction: `crypto` ← `models` ← `widgets`/`dialogs` ←
-`main_window` ← `main`. `crypto` and `models` have no Qt imports and can
-be tested headlessly.
-
----
-
-## 🧪 Development
-
-### Run the test suite
-
-```bash
-pip install pytest
-pytest tests/ -v
-```
-
-The tests cover the pure-Python modules (`crypto.py`, `models.py`,
-`config.py`) and use temporary directories so they never touch your real
-journal data.
-
-### Project layout conventions
-- Pure logic (no `PyQt6` imports) goes in `config.py`, `crypto.py`, or
-  `models.py`.
-- UI code goes in `widgets.py`, `dialogs.py`, or `main_window.py`.
-- Every user-visible string must go through `_tr()` in `i18n.py` — never
-  hard-code English in the UI.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. **Open an issue first** to discuss the change (especially for security-
-   sensitive or crypto-related work).
-2. Fork the repo and create a feature branch.
-3. Run `pytest tests/` and make sure it passes.
-4. Keep the pure-logic / UI separation described above.
-5. Open a pull request with a clear description of what and why.
-
-### Reporting bugs
-Use the [GitHub issue tracker](https://github.com/Bloody-Crow/TheNotebook/issues).
-Please include:
-- OS and Python version.
-- Steps to reproduce.
-- What you expected vs. what happened.
-- (If a crash) the full traceback.
+- **Attachments** are encrypted with the same key (new in v1.4.0).
+- **Filenames, folder names, tags, moods, favorites, and the search index
+  are NOT encrypted.**
+- **AI API keys** are encrypted with your journal password.
 
 ---
 
@@ -268,15 +265,3 @@ Please include:
 MIT — see [LICENSE](LICENSE).
 
 Copyright © 2025 [Bloody-Crow](https://github.com/Bloody-Crow).
-
----
-
-## 🙏 Acknowledgements
-
-Built with these excellent open-source projects:
-- [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) — Qt bindings
-- [cryptography](https://cryptography.io/) — AES-GCM + PBKDF2
-- [jdatetime](https://github.com/slashmili/python-jdatetime) — Jalali calendar
-- [matplotlib](https://matplotlib.org/) — statistics charts
-- [python-holidays](https://github.com/dr-prodigy/python-holidays) — holiday data
-- [markdown](https://python-markdown.github.io/) & [markdownify](https://github.com/matthewwithanm/python-markdownify)

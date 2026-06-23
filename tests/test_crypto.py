@@ -2,7 +2,7 @@
 
 import pytest
 
-from crypto import (
+from the_notebook.crypto import (
     CryptoManager, crypto, derive_key, encrypt_text, decrypt_text,
     re_encrypt_ciphertext, _encrypt_with_key, _decrypt_with_key,
     _derive_hmac_key,

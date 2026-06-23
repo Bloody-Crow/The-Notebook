@@ -158,6 +158,53 @@ class CryptoManager:
             ciphertext_raw, bytes(self._key), bytes(self._hmac_key)
         )
 
+    def encrypt_bytes(self, data: bytes) -> bytes:
+        """
+        Encrypt raw bytes (for attachments).
+
+        Returns a self-describing blob:
+            b"NBENC1" + 12-byte nonce + ciphertext (incl. GCM tag) + 32-byte HMAC
+
+        The HMAC provides defence-in-depth on top of GCM's built-in auth tag,
+        consistent with the text encryption design.
+        Returns plaintext unchanged if no key is loaded.
+        """
+        if self._key is None:
+            return data
+        aesgcm = AESGCM(bytes(self._key))
+        nonce = secrets.token_bytes(12)
+        ciphertext = aesgcm.encrypt(nonce, data, None)
+        payload = nonce + ciphertext
+        mac = hmac_mod.new(bytes(self._hmac_key), payload, hashlib.sha256).digest()
+        return b"NBENC1" + payload + mac
+
+    def decrypt_bytes(self, blob: bytes) -> bytes:
+        """
+        Decrypt a blob produced by encrypt_bytes().
+        Returns the original plaintext bytes.
+        If the blob doesn't start with b"NBENC1", it's treated as plaintext
+        (backward compat for attachments stored before encryption was enabled).
+        """
+        if not blob.startswith(b"NBENC1"):
+            return blob
+        if self._key is None:
+            raise ValueError("Cannot decrypt — journal is locked")
+        # Strip the 6-byte magic, then extract payload + 32-byte HMAC.
+        rest = blob[6:]
+        if len(rest) < 44:  # 12 nonce + 16 GCM tag + 32 HMAC minimum
+            raise ValueError("Corrupted encrypted blob — too short")
+        mac = rest[-32:]
+        payload = rest[:-32]
+        # Verify HMAC first (defence-in-depth).
+        expected_mac = hmac_mod.new(
+            bytes(self._hmac_key), payload, hashlib.sha256
+        ).digest()
+        if not hmac_mod.compare_digest(mac, expected_mac):
+            raise ValueError("Attachment integrity check failed")
+        nonce = payload[:12]
+        ciphertext = payload[12:]
+        return AESGCM(bytes(self._key)).decrypt(nonce, ciphertext, None)
+
 
 crypto = CryptoManager()
 

@@ -41,23 +41,26 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtPrintSupport import QPrinter
 
-from i18n import _tr, CURRENT_LANG
-from crypto import crypto, derive_key, encrypt_text, decrypt_text
-from config import (BASE_DIR, META_PATH, TEMPLATES_DIR,
+from .i18n import _tr, CURRENT_LANG
+from .crypto import crypto, derive_key, encrypt_text, decrypt_text
+from .config import (BASE_DIR, META_PATH, TEMPLATES_DIR,
                     ATTACHMENTS_DIR, HISTORY_DIR, normalize_path,
                     load_config, save_config, load_metadata, save_metadata)
-from models import (list_folders, list_entries, next_entry_number,
+from .models import (list_folders, list_entries, next_entry_number,
                     read_entry, write_entry, save_history_snapshot,
                     delete_entry_file, delete_folder_safe, search_entries,
                     search_index, re_encrypt_all, is_safe_name,
                     decrypt_all_to_plaintext)
-from widgets import RichTextEditor, PersianCalendarWidget
-from dialogs import (CommandPalette, LanguageDialog, PasswordPromptDialog,
+from .widgets import RichTextEditor, PersianCalendarWidget
+from .dialogs import (CommandPalette, LanguageDialog, PasswordPromptDialog,
                      CustomThemeDialog, TemplateManagerDialog, HistoryDialog,
                      OnThisDayDialog, StatisticsDialog, DailyPromptDialog,
                      ImageGalleryDialog, AudioNoteDialog, SyncDialog,
-                     SearchDialog)
-from i18n import PERSIAN_FIXED_EVENTS, FARSI_EVENT_MAP
+                     SearchDialog, NotebookSwitcherDialog, AISettingsDialog,
+                     AskJournalDialog)
+from .i18n import PERSIAN_FIXED_EVENTS, FARSI_EVENT_MAP
+from .notebooks import NotebookManager
+from . import ai as ai_module
 
 logger = logging.getLogger(__name__)
 
@@ -360,9 +363,21 @@ class JournalApp(QMainWindow):
         menu_data.addSeparator()
         menu_data.addAction(_tr('daily_prompt'), lambda: self.show_daily_prompt())
         menu_data.addSeparator()
+        menu_data.addAction("🤖 Ask Your Journal...", lambda: self.ask_journal())
+        menu_data.addAction("📅 Generate Summary...", lambda: self.generate_summary())
+        menu_data.addAction("📓 Notebooks...", lambda: self.show_notebooks())
+        menu_data.addSeparator()
         menu_data.addAction(_tr('trash'), lambda: self.show_trash())
         menu_data.addAction(_tr('empty_trash'), lambda: self.empty_trash())
         btn_data.setMenu(menu_data)
+
+        btn_settings = QPushButton(_tr('menu_settings'))
+        menu_settings = QMenu()
+        menu_fonts = menu_settings.addMenu(_tr('submenu_fonts'))
+        font_map = ["sans-serif", "serif", "monospace"] if CURRENT_LANG == 'en' else ["Tahoma", "Vazirmatn", "sans-serif"]
+        for idx in range(3):
+            act = menu_fonts.addAction(_tr(f'font_{idx+1}'))
+            act.triggered.connect(lambda checked, i=idx, f=font_map: self.change_font(f[i]))
 
         btn_settings = QPushButton(_tr('menu_settings'))
         menu_settings = QMenu()
@@ -382,6 +397,9 @@ class JournalApp(QMainWindow):
         menu_theme.addAction(_tr('theme_light'), lambda: self.set_theme("light"))
         menu_theme.addAction(_tr('theme_auto'), lambda: self.set_theme("auto"))
         menu_theme.addAction(_tr('theme_custom'), lambda: self.set_custom_theme())
+        menu_settings.addSeparator()
+        # AI Assistant settings.
+        menu_settings.addAction("🤖 AI Assistant Settings...", lambda: self.show_ai_settings())
         menu_settings.addSeparator()
         # Tray toggle — checkable action, persisted in config.
         act_tray = menu_settings.addAction(_tr('minimize_to_tray'))
@@ -953,7 +971,7 @@ class JournalApp(QMainWindow):
         # Derive the NEW key/salt.
         new_salt = secrets.token_bytes(16)
         new_key = derive_key(pwd, new_salt.hex())
-        from crypto import _derive_hmac_key  # local import to avoid cycle worries
+        from .crypto import _derive_hmac_key  # local import to avoid cycle worries
         new_hmac_key = _derive_hmac_key(new_key)
 
         # Show a progress indicator — re-encryption may touch many files.
@@ -1147,7 +1165,18 @@ class JournalApp(QMainWindow):
         if file_path:
             new_name = str(uuid.uuid4()) + os.path.splitext(file_path)[1]
             orig_name = os.path.basename(file_path)
-            shutil.copy(file_path, os.path.join(ATTACHMENTS_DIR, new_name))
+            dest_path = os.path.join(ATTACHMENTS_DIR, new_name)
+            # Phase 2: Encrypt attachments if enabled and a key is loaded.
+            if self.config.get('encrypt_attachments', True) and crypto.is_unlocked():
+                with open(file_path, 'rb') as src:
+                    data = src.read()
+                encrypted = crypto.encrypt_bytes(data)
+                with open(dest_path, 'wb') as dst:
+                    dst.write(encrypted)
+                logger.info("Attached (encrypted) %s → %s", orig_name, new_name)
+            else:
+                shutil.copy(file_path, dest_path)
+                logger.info("Attached (plaintext) %s → %s", orig_name, new_name)
             rel_path = normalize_path(os.path.relpath(self.current_entry_path, BASE_DIR))
             if rel_path not in self.metadata:
                 self.metadata[rel_path] = {}
@@ -1183,16 +1212,40 @@ class JournalApp(QMainWindow):
                 logger.warning("Could not determine attachment ID for %r", item.text())
                 return
         path = os.path.join(ATTACHMENTS_DIR, att_id)
-        if os.path.exists(path):
-            if sys.platform == "linux":
-                subprocess.call(["xdg-open", path])
-            elif sys.platform == "darwin":
-                subprocess.call(["open", path])
-            else:
-                os.startfile(path)
-        else:
+        if not os.path.exists(path):
             QMessageBox.warning(self, "Attachment Missing",
                                 f"The attachment file could not be found:\n{path}")
+            return
+
+        # Phase 2: Decrypt attachment if it's encrypted.
+        try:
+            with open(path, 'rb') as f:
+                blob = f.read()
+            if blob.startswith(b"NBENC1"):
+                if not crypto.is_unlocked():
+                    QMessageBox.warning(self, "Locked",
+                                        "The journal must be unlocked to open encrypted attachments.")
+                    return
+                data = crypto.decrypt_bytes(blob)
+                # Write decrypted data to a temp file and open that.
+                ext = os.path.splitext(att_id)[1]
+                fd, tmp_path = tempfile.mkstemp(suffix=ext)
+                with os.fdopen(fd, 'wb') as tmp:
+                    tmp.write(data)
+                open_path = tmp_path
+            else:
+                open_path = path
+        except Exception as e:
+            logger.exception("Failed to open attachment %s", att_id)
+            QMessageBox.critical(self, "Error", f"Could not open attachment:\n{e}")
+            return
+
+        if sys.platform == "linux":
+            subprocess.call(["xdg-open", open_path])
+        elif sys.platform == "darwin":
+            subprocess.call(["open", open_path])
+        else:
+            os.startfile(open_path)
 
     def record_audio(self):
         if not self.current_entry_path:
@@ -1956,6 +2009,135 @@ class JournalApp(QMainWindow):
 
     def show_daily_prompt(self):
         DailyPromptDialog(self).exec()
+
+    # ─────────────────────────────────────────────
+    # AI ASSISTANT (Phase 3)
+    # ─────────────────────────────────────────────
+
+    def show_ai_settings(self):
+        """Open the AI provider settings dialog."""
+        dlg = AISettingsDialog(self, self.config)
+        dlg.exec()
+
+    def ask_journal(self):
+        """Open the 'Ask Your Journal' dialog."""
+        if not ai_module.is_configured(self.config):
+            QMessageBox.warning(
+                self, "AI Not Configured",
+                "Please configure an AI provider first:\n"
+                "Settings → AI Assistant Settings..."
+            )
+            return
+
+        def fetch_answer(question: str) -> str:
+            # Gather relevant entries as context.
+            import re
+            from .config import BASE_DIR
+            context_entries = []
+            keywords = question.lower().split()
+            for root, dirs, files in os.walk(BASE_DIR):
+                if any(s in root for s in ['.attachments', '.templates', '.history', '.trash']):
+                    continue
+                for f in files:
+                    if not f.endswith('.txt'):
+                        continue
+                    try:
+                        full = os.path.join(root, f)
+                        content = read_entry(full)
+                        # Include entries that contain any keyword.
+                        if any(kw in content.lower() for kw in keywords):
+                            context_entries.append(f"[{f}]: {content[:500]}")
+                    except Exception:
+                        continue
+                    if len(context_entries) >= 20:
+                        break
+            return ai_module.ask_journal(question, context_entries, self.config)
+
+        dlg = AskJournalDialog(self, self.config, self.metadata, fetch_answer)
+        dlg.exec()
+
+    def generate_summary(self):
+        """Generate a weekly or monthly summary using AI."""
+        if not ai_module.is_configured(self.config):
+            QMessageBox.warning(
+                self, "AI Not Configured",
+                "Please configure an AI provider first:\n"
+                "Settings → AI Assistant Settings..."
+            )
+            return
+
+        period, ok = QInputDialog.getItem(
+            self, "Generate Summary", "Summary period:",
+            ["Weekly (last 7 days)", "Monthly (last 30 days)"],
+            editable=False
+        )
+        if not ok:
+            return
+
+        days = 7 if "Weekly" in period else 30
+        from datetime import timedelta
+        cutoff = datetime.now() - timedelta(days=days)
+
+        entries = []
+        for root, dirs, files in os.walk(BASE_DIR):
+            if any(s in root for s in ['.attachments', '.templates', '.history', '.trash']):
+                continue
+            for f in files:
+                if not f.endswith('.txt') or len(f) < 10:
+                    continue
+                try:
+                    entry_date = datetime.strptime(f[:10], "%Y-%m-%d")
+                    if entry_date >= cutoff:
+                        full = os.path.join(root, f)
+                        content = read_entry(full)
+                        entries.append({"date": f[:10], "content": content[:500]})
+                except (ValueError, Exception):
+                    continue
+
+        if not entries:
+            QMessageBox.information(self, "No Entries",
+                                    f"No entries found in the last {days} days.")
+            return
+
+        self.statusBar().showMessage("Generating summary...")
+        QApplication.processEvents()
+        try:
+            period_name = "week" if days == 7 else "month"
+            summary = ai_module.generate_summary(entries, self.config, period_name)
+            # Show in a dialog.
+            dlg = QDialog(self)
+            dlg.setWindowTitle(f"{period} Summary")
+            dlg.resize(600, 500)
+            layout = QVBoxLayout(dlg)
+            output = QTextEdit()
+            output.setReadOnly(True)
+            output.setHtml(summary)
+            layout.addWidget(output)
+            btn_close = QPushButton("Close")
+            btn_close.clicked.connect(dlg.accept)
+            layout.addWidget(btn_close)
+            dlg.exec()
+        except Exception as e:
+            QMessageBox.critical(self, "AI Error", f"Failed to generate summary:\n{e}")
+        finally:
+            self.statusBar().clearMessage()
+
+    # ─────────────────────────────────────────────
+    # NOTEBOOKS (Phase 2)
+    # ─────────────────────────────────────────────
+
+    def show_notebooks(self):
+        """Open the notebook switcher dialog."""
+        nb_mgr = NotebookManager(self.config)
+        dlg = NotebookSwitcherDialog(self, nb_mgr)
+        dlg.exec()
+        if dlg._switch_target:
+            # Restart the app to switch notebooks.
+            QMessageBox.information(
+                self, "Restart Required",
+                "The application will now restart to switch notebooks."
+            )
+            QApplication.quit()
 
     # ─────────────────────────────────────────────
     # FAVORITES & MOOD

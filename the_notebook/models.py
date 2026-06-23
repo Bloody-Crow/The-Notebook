@@ -10,9 +10,9 @@ import json
 import logging
 from datetime import datetime
 
-from config import (BASE_DIR, HISTORY_DIR, TEMPLATES_DIR,
+from .config import (BASE_DIR, HISTORY_DIR, TEMPLATES_DIR,
                     normalize_path, load_metadata, save_metadata)
-from crypto import (encrypt_text, decrypt_text, crypto, derive_key,
+from .crypto import (encrypt_text, decrypt_text, crypto, derive_key,
                     re_encrypt_ciphertext, DECRYPT_FAILED_PLACEHOLDER,
                     INTEGRITY_FAILED_PLACEHOLDER)
 
@@ -209,7 +209,7 @@ def decrypt_all_to_plaintext(old_key: bytes, old_hmac_key: bytes) -> tuple[int, 
     (we never destroy unrecoverable data).
     Returns (decrypted_count, skipped_count).
     """
-    from crypto import _decrypt_with_key, DECRYPT_FAILED_PLACEHOLDER, INTEGRITY_FAILED_PLACEHOLDER
+    from .crypto import _decrypt_with_key, DECRYPT_FAILED_PLACEHOLDER, INTEGRITY_FAILED_PLACEHOLDER
 
     decrypted = 0
     skipped = 0

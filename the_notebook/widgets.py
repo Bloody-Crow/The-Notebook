@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QTextEdit, QWidget, QVBoxLayout, QHBoxLayout, QPushB
 from PyQt6.QtCore import Qt, pyqtSignal, QByteArray, QBuffer, QIODevice
 from PyQt6.QtGui import QFont
 
-from i18n import CURRENT_LANG
+from .i18n import CURRENT_LANG
 
 
 class RichTextEditor(QTextEdit):

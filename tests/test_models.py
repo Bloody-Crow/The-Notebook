@@ -288,7 +288,7 @@ def test_re_encrypt_all_from_plaintext_to_encrypted(config, models, crypto,
 
     # Set a new password.
     new_salt = "a1b2c3d4e5f6a7b8"
-    from crypto import derive_key, _derive_hmac_key
+    from the_notebook.crypto import derive_key, _derive_hmac_key
     new_key = derive_key("new-pw", new_salt)
     new_hmac = _derive_hmac_key(new_key)
 
@@ -314,7 +314,7 @@ def test_re_encrypt_all_from_old_key_to_new_key(config, models, crypto,
     base = tmp_base["base"]
     old_salt = "a1b2c3d4e5f6a7b8"
     new_salt = "b2c3d4e5f6a7b8c9"
-    from crypto import derive_key, _derive_hmac_key
+    from the_notebook.crypto import derive_key, _derive_hmac_key
 
     # Write entries under the OLD key.
     crypto.crypto.unlock("old-pw", old_salt)
@@ -347,7 +347,7 @@ def test_re_encrypt_all_from_old_key_to_new_key(config, models, crypto,
     # Old key does NOT decrypt.
     crypto.crypto.unlock("old-pw", old_salt)
     try:
-        from crypto import DECRYPT_FAILED_PLACEHOLDER, INTEGRITY_FAILED_PLACEHOLDER
+        from the_notebook.crypto import DECRYPT_FAILED_PLACEHOLDER, INTEGRITY_FAILED_PLACEHOLDER
         result = models.read_entry(p1)
         assert result in (DECRYPT_FAILED_PLACEHOLDER, INTEGRITY_FAILED_PLACEHOLDER)
     finally:
@@ -360,7 +360,7 @@ def test_re_encrypt_all_also_re_encrypts_history(config, models, crypto,
     base = tmp_base["base"]
     old_salt = "a1b2c3d4e5f6a7b8"
     new_salt = "b2c3d4e5f6a7b8c9"
-    from crypto import derive_key, _derive_hmac_key
+    from the_notebook.crypto import derive_key, _derive_hmac_key
 
     crypto.crypto.unlock("old-pw", old_salt)
     try:
@@ -402,7 +402,7 @@ def test_decrypt_all_to_plaintext_removes_encryption(config, models, crypto,
     and every history snapshot."""
     base = tmp_base["base"]
     salt = "a1b2c3d4e5f6a7b8"
-    from crypto import derive_key, _derive_hmac_key
+    from the_notebook.crypto import derive_key, _derive_hmac_key
 
     crypto.crypto.unlock("pw", salt)
     try:

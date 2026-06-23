@@ -1,0 +1,88 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "the-notebook"
+version = "1.4.0"
+description = "Encrypted bilingual (English/Persian) personal journal with AI assistant and MCP server"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Bloody-Crow", email = "bloody-crow@users.noreply.github.com"}
+]
+requires-python = ">=3.10"
+keywords = ["journal", "diary", "encryption", "persian", "jalali", "ai", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications :: Qt",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: English",
+    "Natural Language :: Persian",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Journaling",
+]
+dependencies = [
+    "PyQt6>=6.6,<7",
+    "cryptography>=42.0,<46",
+    "jdatetime>=4.1,<6",
+    "markdown>=3.5,<4",
+    "markdownify>=0.13,<1",
+    "matplotlib>=3.8,<4",
+    "holidays>=0.45,<1",
+    "python-dateutil>=2.8,<3",
+]
+
+[project.optional-dependencies]
+ai = [
+    "anthropic>=0.40,<1",
+    "openai>=1.50,<2",
+    "google-generativeai>=0.8,<1",
+    "httpx>=0.27,<1",
+]
+mcp = [
+    "mcp>=1.0,<2",
+]
+audio = [
+    "sounddevice>=0.4.6,<1",
+    "numpy>=1.26,<3",
+    "soundfile>=0.12,<1",
+]
+keyring = [
+    "keyring>=24.0,<26",
+]
+spellcheck = [
+    "pyspellchecker>=0.8,<1",
+]
+all = [
+    "the-notebook[ai,mcp,audio,keyring,spellcheck]",
+]
+dev = [
+    "pytest>=8.0,<10",
+    "the-notebook[all]",
+]
+
+[project.scripts]
+the-notebook = "the_notebook.main:main"
+the-notebook-mcp = "the_notebook.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/Bloody-Crow/The-Notebook"
+Repository = "https://github.com/Bloody-Crow/The-Notebook"
+Issues = "https://github.com/Bloody-Crow/The-Notebook/issues"
+Changelog = "https://github.com/Bloody-Crow/The-Notebook/releases"
+
+[tool.setuptools.packages.find]
+include = ["the_notebook*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

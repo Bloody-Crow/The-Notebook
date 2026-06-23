@@ -24,11 +24,11 @@ from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QPixmap, QIcon
 from PyQt6.QtGui import QFont, QAction, QTextCursor
 
-from i18n import _tr, CURRENT_LANG, WRITING_PROMPTS_EN, WRITING_PROMPTS_FA
-from crypto import crypto, derive_key
-from config import BASE_DIR, TEMPLATES_DIR, HISTORY_DIR, ATTACHMENTS_DIR, normalize_path, load_metadata, save_metadata
-from models import read_entry, write_entry, search_entries
-from widgets import RichTextEditor
+from .i18n import _tr, CURRENT_LANG, WRITING_PROMPTS_EN, WRITING_PROMPTS_FA
+from .crypto import crypto, derive_key
+from .config import BASE_DIR, TEMPLATES_DIR, HISTORY_DIR, ATTACHMENTS_DIR, normalize_path, load_metadata, save_metadata
+from .models import read_entry, write_entry, search_entries
+from .widgets import RichTextEditor
 
 
 class CommandPalette(QDialog):
@@ -105,7 +105,7 @@ class LanguageDialog(QDialog):
         layout.addLayout(btn_layout)
 
     def select_language(self, lang):
-        from i18n import set_language
+        from .i18n import set_language
         set_language(lang)
         self.accept()
 
@@ -803,7 +803,7 @@ class SearchDialog(QDialog):
     def _open_result(self, item, col):
         rel_path = item.data(0, Qt.ItemDataRole.UserRole)
         if rel_path:
-            from main_window import JournalApp
+            from .main_window import JournalApp
             self.parent_app.open_entry_from_relative(rel_path)
             self.accept()
 
@@ -918,7 +918,7 @@ class SyncDialog(QDialog):
                     except ValueError:
                         pass
                 os.makedirs(os.path.join(BASE_DIR, folder), exist_ok=True)
-                from models import next_entry_number
+                from .models import next_entry_number
                 n = next_entry_number(folder, date_str)
                 filename = f"{date_str}_{n}.txt"
                 full_path = os.path.join(BASE_DIR, folder, filename)
@@ -939,3 +939,235 @@ class SyncDialog(QDialog):
         self._export()
         self._import()
         self._log("Two-way sync complete.")
+
+
+class NotebookSwitcherDialog(QDialog):
+    """Dialog for creating, switching between, and deleting notebooks."""
+    switch_requested = None  # set by caller to a callback(name)
+
+    def __init__(self, parent, notebook_manager):
+        super().__init__(parent)
+        self.nb_mgr = notebook_manager
+        self.setWindowTitle("Notebooks")
+        self.resize(450, 350)
+        layout = QVBoxLayout(self)
+
+        layout.addWidget(QLabel("Your notebooks:"))
+        self.list_widget = QListWidget()
+        self.refresh_list()
+        layout.addWidget(self.list_widget)
+
+        btn_layout = QHBoxLayout()
+        btn_new = QPushButton("New Notebook...")
+        btn_new.clicked.connect(self.create_notebook)
+        btn_switch = QPushButton("Switch To")
+        btn_switch.clicked.connect(self.switch_notebook)
+        btn_delete = QPushButton("Remove")
+        btn_delete.clicked.connect(self.delete_notebook)
+        btn_close = QPushButton("Close")
+        btn_close.clicked.connect(self.accept)
+        btn_layout.addWidget(btn_new)
+        btn_layout.addWidget(btn_switch)
+        btn_layout.addWidget(btn_delete)
+        btn_layout.addStretch()
+        btn_layout.addWidget(btn_close)
+        layout.addLayout(btn_layout)
+
+        self._switch_target = None
+
+    def refresh_list(self):
+        self.list_widget.clear()
+        active = self.nb_mgr.get_active_notebook()
+        for nb in self.nb_mgr.list_notebooks():
+            label = nb["name"]
+            if nb["name"] == active:
+                label += "  (active)"
+            if nb["has_password"]:
+                label += "  🔒"
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, nb["name"])
+            self.list_widget.addItem(item)
+
+    def create_notebook(self):
+        name, ok = QInputDialog.getText(self, "New Notebook", "Notebook name:")
+        if not ok or not name:
+            return
+        if self.nb_mgr.create_notebook(name):
+            self.refresh_list()
+        else:
+            QMessageBox.warning(self, "Error", "A notebook with that name already exists.")
+
+    def switch_notebook(self):
+        item = self.list_widget.currentItem()
+        if not item:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        if name == self.nb_mgr.get_active_notebook():
+            return
+        reply = QMessageBox.question(
+            self, "Switch Notebook",
+            f"Switch to '{name}'? The application will restart.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.nb_mgr.switch_to(name)
+            self._switch_target = name
+            self.accept()
+
+    def delete_notebook(self):
+        item = self.list_widget.currentItem()
+        if not item:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        if name == "default":
+            QMessageBox.warning(self, "Cannot Remove", "The default notebook cannot be removed.")
+            return
+        reply = QMessageBox.question(
+            self, "Remove Notebook",
+            f"Remove '{name}' from the notebook list?\n\n"
+            "The files on disk will NOT be deleted — only the notebook "
+            "reference is removed. You can re-add it later by creating a "
+            "notebook with the same path.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.nb_mgr.delete_notebook(name)
+            self.refresh_list()
+
+
+class AISettingsDialog(QDialog):
+    """Settings dialog for AI provider configuration."""
+
+    def __init__(self, parent, config):
+        super().__init__(parent)
+        self.config = config
+        self.setWindowTitle("AI Assistant Settings")
+        self.resize(500, 400)
+        layout = QVBoxLayout(self)
+
+        layout.addWidget(QLabel("AI Provider:"))
+        self.combo_provider = QComboBox()
+        self.combo_provider.addItems(["(disabled)", "Claude (Anthropic)", "OpenAI (GPT)", "Google Gemini", "Ollama (local)"])
+        provider = config.get("ai_provider")
+        if provider == "claude":
+            self.combo_provider.setCurrentIndex(1)
+        elif provider == "openai":
+            self.combo_provider.setCurrentIndex(2)
+        elif provider == "gemini":
+            self.combo_provider.setCurrentIndex(3)
+        elif provider == "ollama":
+            self.combo_provider.setCurrentIndex(4)
+        layout.addWidget(self.combo_provider)
+
+        layout.addWidget(QLabel("API Key:"))
+        self.input_key = QLineEdit()
+        self.input_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.input_key.setPlaceholderText("Paste your API key here...")
+        # Decrypt stored key if present
+        from .crypto import crypto
+        stored = config.get("ai_api_key")
+        if stored and crypto.is_unlocked():
+            try:
+                # stored key is encrypted with the session key
+                self.input_key.setText(crypto.decrypt(stored))
+            except Exception:
+                pass
+        layout.addWidget(self.input_key)
+
+        layout.addWidget(QLabel("Model (optional override):"))
+        self.input_model = QLineEdit()
+        self.input_model.setPlaceholderText("e.g. claude-sonnet-4-20250514, gpt-4o, gemini-1.5-pro")
+        self.input_model.setText(config.get("ai_model") or "")
+        layout.addWidget(self.input_model)
+
+        layout.addWidget(QLabel("Base URL (for Ollama or custom endpoints):"))
+        self.input_base_url = QLineEdit()
+        self.input_base_url.setPlaceholderText("e.g. http://localhost:11434")
+        self.input_base_url.setText(config.get("ai_base_url") or "")
+        layout.addWidget(self.input_base_url)
+
+        btn_layout = QHBoxLayout()
+        btn_save = QPushButton("Save")
+        btn_save.clicked.connect(self.save)
+        btn_cancel = QPushButton("Cancel")
+        btn_cancel.clicked.connect(self.reject)
+        btn_layout.addStretch()
+        btn_layout.addWidget(btn_save)
+        btn_layout.addWidget(btn_cancel)
+        layout.addLayout(btn_layout)
+
+    def save(self):
+        idx = self.combo_provider.currentIndex()
+        provider = [None, "claude", "openai", "gemini", "ollama"][idx]
+        self.config["ai_provider"] = provider
+        from .crypto import crypto
+        key = self.input_key.text().strip()
+        if key and crypto.is_unlocked():
+            self.config["ai_api_key"] = crypto.encrypt(key)
+        elif not key:
+            self.config["ai_api_key"] = None
+        self.config["ai_model"] = self.input_model.text().strip() or None
+        self.config["ai_base_url"] = self.input_base_url.text().strip() or None
+        from .config import save_config
+        save_config(self.config)
+        self.accept()
+
+
+class AskJournalDialog(QDialog):
+    """Dialog for asking questions about your journal entries."""
+
+    def __init__(self, parent, config, metadata, fetch_answer_fn):
+        super().__init__(parent)
+        self.config = config
+        self.metadata = metadata
+        self.fetch_answer = fetch_answer_fn
+        self.setWindowTitle("Ask Your Journal")
+        self.resize(600, 500)
+        layout = QVBoxLayout(self)
+
+        layout.addWidget(QLabel("Ask a question about your past entries:"))
+        self.input_question = QLineEdit()
+        self.input_question.setPlaceholderText("e.g. What did I write about my goals last month?")
+        self.input_question.returnPressed.connect(self.ask)
+        layout.addWidget(self.input_question)
+
+        self.btn_ask = QPushButton("Ask")
+        self.btn_ask.clicked.connect(self.ask)
+        layout.addWidget(self.btn_ask)
+
+        self.progress = QProgressBar()
+        self.progress.setVisible(False)
+        layout.addWidget(self.progress)
+
+        self.lbl_status = QLabel("")
+        layout.addWidget(self.lbl_status)
+
+        self.output = QTextEdit()
+        self.output.setReadOnly(True)
+        layout.addWidget(self.output)
+
+    def ask(self):
+        question = self.input_question.text().strip()
+        if not question:
+            return
+        provider = self.config.get("ai_provider")
+        if not provider:
+            QMessageBox.warning(self, "AI Not Configured",
+                                "Please configure an AI provider in Settings → AI Assistant first.")
+            return
+        self.btn_ask.setEnabled(False)
+        self.progress.setVisible(True)
+        self.progress.setRange(0, 0)  # indeterminate
+        self.lbl_status.setText("Searching entries and querying AI...")
+        QApplication.processEvents()
+
+        try:
+            answer = self.fetch_answer(question)
+            self.output.setHtml(answer)
+            self.lbl_status.setText("Done.")
+        except Exception as e:
+            self.lbl_status.setText(f"Error: {e}")
+            self.output.setPlainText(f"An error occurred:\n\n{e}")
+        finally:
+            self.btn_ask.setEnabled(True)
+            self.progress.setVisible(False)
