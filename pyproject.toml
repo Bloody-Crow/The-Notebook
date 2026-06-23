@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "the-notebook"
-version = "1.4.0"
+version = "1.4.1"
 description = "Encrypted bilingual (English/Persian) personal journal with AI assistant and MCP server"
 readme = "README.md"
 license = {text = "MIT"}

@@ -6,7 +6,7 @@ bilingual support, a custom Jalali calendar, and an AI assistant with MCP
 (Model Context Protocol) server support for AI agent integration.
 """
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 __author__ = "Bloody-Crow"
 __license__ = "MIT"
 

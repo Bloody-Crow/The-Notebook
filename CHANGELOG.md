@@ -5,6 +5,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ---
 
+## [1.4.1] — 2025-06-23
+
+### UI Redesign
+- **Standard menu bar**: replaced the cluttered QPushButton+QMenu dropdowns
+  with a proper `QMenuBar` using standard categories: **File, Edit, View,
+  Insert, Tools, Help**.
+- **File menu**: New Entry, New Folder, Templates, Save, Delete,
+  Import/Export submenu, Backup, Restore, Sync, Trash, Empty Trash.
+- **Edit menu**: View History, Font submenu, Font Size submenu.
+- **View menu**: Theme submenu, Statistics, Gallery, On This Day,
+  Minimize-to-Tray toggle.
+- **Insert menu**: Attach File, Audio Note, Daily Prompt.
+- **Tools menu**: Search, Command Palette, Ask Your Journal, Generate
+  Summary, AI Settings, Notebooks, Security submenu.
+- **Help menu**: About, Changelog.
+- Added keyboard shortcuts (Ctrl+N, Ctrl+S, Ctrl+F, Ctrl+J, etc.).
+- Improved menu bar styling (rounded selections, separators, padding).
+- Removed the duplicated settings block that was in v1.4.0.
+
+### Bug Fixes
+- **CRITICAL**: Fixed crash when opening AI Assistant Settings dialog —
+  `QComboBox` was not imported in `dialogs.py`. Also added `QCheckBox`,
+  `QFileDialog`, `QColorDialog` imports.
+- Fixed all new dialogs (AI Settings, Ask Journal, Notebook Switcher)
+  opening without crashing.
+- Fixed i18n: all 204 UI strings now present in both English and Farsi.
+- Removed emoji prefixes from menu items (cleaner, more native look).
+- Added 20 new i18n keys for the redesigned menu structure.
+
+### New Features
+- **About dialog** (Help → About) with app version and link.
+- **Changelog dialog** (Help → Changelog) — reads CHANGELOG.md.
+- Keyboard shortcuts for common actions.
+
+---
+
 ## [1.4.0] — 2025-06-22
 
 ### 🤖 AI Assistant (NEW)

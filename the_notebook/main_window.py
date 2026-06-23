@@ -307,9 +307,13 @@ class JournalApp(QMainWindow):
             QToolBar {{ background: {c['pane']}; border: none; padding: 2px; border-radius: 4px; }}
             QToolBar QPushButton {{ padding: 2px 8px; border: none; }}
             QToolBar QPushButton:hover {{ background-color: {c['accent']}; color: white; }}
-            QMenu {{ background-color: {c['pane']}; color: {c['text']}; border: 1px solid #555; }}
-            QMenu::item {{ padding: 6px 20px; }}
+            QMenuBar {{ background-color: {c['bg']}; color: {c['text']}; border-bottom: 1px solid #444; padding: 2px; }}
+            QMenuBar::item {{ background: transparent; padding: 6px 12px; border-radius: 3px; }}
+            QMenuBar::item:selected {{ background-color: {c['accent']}; color: white; }}
+            QMenu {{ background-color: {c['pane']}; color: {c['text']}; border: 1px solid #555; padding: 4px; }}
+            QMenu::item {{ padding: 6px 24px; border-radius: 3px; }}
             QMenu::item:selected {{ background-color: {c['accent']}; color: white; }}
+            QMenu::separator {{ height: 1px; background: #555; margin: 4px 8px; }}
             QListWidget::item:selected {{ background-color: {c['accent']}; color: white; }}
             QTabWidget::pane {{ border: 1px solid #444; border-radius: 4px; top: -1px; background: {c['pane']}; }}
             QTabBar::tab {{ background-color: {c['bg']}; border: 1px solid #444; padding: 6px 20px; border-top-left-radius: 4px; border-top-right-radius: 4px; }}
@@ -332,100 +336,171 @@ class JournalApp(QMainWindow):
     # UI INIT
     # ─────────────────────────────────────────────
 
+    def _build_menu_bar(self):
+        """Build the standard menu bar: File, Edit, View, Insert, Tools, Help."""
+        menubar = self.menuBar()
+
+        # ── File Menu ──
+        file_menu = menubar.addMenu(_tr('menu_file'))
+        file_menu.addAction(_tr('new_entry_action'), QKeySequence("Ctrl+N"),
+                            lambda: self.create_entry(""))
+        file_menu.addAction(_tr('new_folder'), QKeySequence("Ctrl+Shift+N"),
+                            lambda: self.create_folder())
+        file_menu.addSeparator()
+        file_menu.addAction(_tr('manage_templates'), lambda: self.manage_templates())
+        file_menu.addSeparator()
+        file_menu.addAction(_tr('save_entry'), QKeySequence("Ctrl+S"),
+                            lambda: self.save_entry())
+        file_menu.addAction(_tr('delete_entry'), QKeySequence("Ctrl+D"),
+                            lambda: self.delete_entry())
+        file_menu.addSeparator()
+        # Import / Export submenu
+        ie_menu = file_menu.addMenu(_tr('submenu_import_export'))
+        ie_menu.addAction(_tr('import_notes'), lambda: self.import_folder())
+        ie_menu.addAction(_tr('export_html'), lambda: self.export_entry('html'))
+        ie_menu.addAction(_tr('export_md'), lambda: self.export_entry('md'))
+        ie_menu.addAction(_tr('export_pdf'), lambda: self.export_entry('pdf'))
+        ie_menu.addSeparator()
+        ie_menu.addAction(_tr('export_all_html'), lambda: self.export_all('html'))
+        ie_menu.addAction(_tr('export_all_md'), lambda: self.export_all('md'))
+        file_menu.addSeparator()
+        file_menu.addAction(_tr('backup'), lambda: self.backup_journal())
+        file_menu.addAction(_tr('restore'), lambda: self.restore_journal())
+        file_menu.addSeparator()
+        file_menu.addAction(_tr('sync'), lambda: SyncDialog(self, self.metadata).exec())
+        file_menu.addAction(_tr('trash'), lambda: self.show_trash())
+        file_menu.addAction(_tr('empty_trash'), lambda: self.empty_trash())
+
+        # ── Edit Menu ──
+        edit_menu = menubar.addMenu(_tr('menu_edit'))
+        edit_menu.addAction(_tr('view_history'), QKeySequence("Ctrl+H"),
+                           lambda: self.view_history())
+        edit_menu.addSeparator()
+        # Font submenu
+        font_menu = edit_menu.addMenu(_tr('submenu_fonts'))
+        font_map = ["sans-serif", "serif", "monospace"] if CURRENT_LANG == 'en' else ["Tahoma", "Vazirmatn", "sans-serif"]
+        for idx in range(3):
+            act = font_menu.addAction(_tr(f'font_{idx+1}'))
+            act.triggered.connect(lambda checked, i=idx, f=font_map: self.change_font(f[i]))
+        # Font size submenu
+        size_menu = edit_menu.addMenu(_tr('submenu_size'))
+        for size in [10, 12, 13, 14, 16, 18, 20, 24, 28]:
+            act = size_menu.addAction(f"{size} pt")
+            act.triggered.connect(lambda checked, s=size: self.change_font_size(s))
+
+        # ── View Menu ──
+        view_menu = menubar.addMenu(_tr('menu_view'))
+        # Theme submenu
+        theme_menu = view_menu.addMenu(_tr('submenu_theme'))
+        theme_menu.addAction(_tr('theme_dark'), lambda: self.set_theme("dark"))
+        theme_menu.addAction(_tr('theme_light'), lambda: self.set_theme("light"))
+        theme_menu.addAction(_tr('theme_auto'), lambda: self.set_theme("auto"))
+        theme_menu.addAction(_tr('theme_custom'), lambda: self.set_custom_theme())
+        view_menu.addSeparator()
+        view_menu.addAction(_tr('view_stats'), lambda: self.show_statistics())
+        view_menu.addAction(_tr('gallery'), lambda: ImageGalleryDialog(self).exec())
+        view_menu.addAction(_tr('on_this_day'), lambda: self.show_on_this_day())
+        view_menu.addSeparator()
+        # Tray toggle
+        act_tray = view_menu.addAction(_tr('minimize_to_tray'))
+        act_tray.setCheckable(True)
+        act_tray.setChecked(self.config.get('minimize_to_tray', True))
+        act_tray.toggled.connect(self.toggle_minimize_to_tray)
+
+        # ── Insert Menu ──
+        insert_menu = menubar.addMenu(_tr('menu_insert'))
+        insert_menu.addAction(_tr('attach_file'), QKeySequence("Ctrl+Shift+A"),
+                             lambda: self.attach_file())
+        insert_menu.addAction(_tr('audio_btn'), lambda: self.record_audio())
+        insert_menu.addSeparator()
+        insert_menu.addAction(_tr('daily_prompt'), lambda: self.show_daily_prompt())
+
+        # ── Tools Menu ──
+        tools_menu = menubar.addMenu(_tr('menu_tools'))
+        tools_menu.addAction(_tr('search'), QKeySequence("Ctrl+F"),
+                            lambda: SearchDialog(self, self.metadata).exec())
+        tools_menu.addAction(_tr('cmd_palette'), QKeySequence("Ctrl+Shift+P"),
+                            lambda: self.show_command_palette())
+        tools_menu.addSeparator()
+        tools_menu.addAction(_tr('ask_journal'), QKeySequence("Ctrl+J"),
+                            lambda: self.ask_journal())
+        tools_menu.addAction(_tr('generate_summary'), lambda: self.generate_summary())
+        tools_menu.addAction(_tr('ai_settings'), lambda: self.show_ai_settings())
+        tools_menu.addSeparator()
+        tools_menu.addAction(_tr('notebooks'), lambda: self.show_notebooks())
+        tools_menu.addSeparator()
+        # Security submenu
+        sec_menu = tools_menu.addMenu(_tr('menu_security'))
+        sec_menu.addAction(_tr('set_pass'), lambda: self.set_password())
+        sec_menu.addAction(_tr('rem_pass'), lambda: self.remove_password())
+        sec_menu.addSeparator()
+        sec_menu.addAction(_tr('auto_lock'), lambda: self.set_auto_lock())
+
+        # ── Help Menu ──
+        help_menu = menubar.addMenu(_tr('menu_help'))
+        help_menu.addAction(_tr('about'), lambda: self.show_about())
+        help_menu.addAction(_tr('changelog'), lambda: self.show_changelog())
+
+    def show_about(self):
+        """Show an About dialog with app info."""
+        from the_notebook import __version__
+        QMessageBox.about(self, _tr('about'),
+            f"<h3>{_tr('app_title')}</h3>"
+            f"<p>Version {__version__}</p>"
+            f"<p>{_tr('about_description')}</p>"
+            f"<p>© 2025 Bloody-Crow</p>"
+            f"<p><a href='https://github.com/Bloody-Crow/The-Notebook'>github.com/Bloody-Crow/The-Notebook</a></p>")
+
+    def show_changelog(self):
+        """Show the changelog dialog."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(_tr('changelog'))
+        dlg.resize(600, 500)
+        layout = QVBoxLayout(dlg)
+        output = QTextEdit()
+        output.setReadOnly(True)
+        try:
+            import os
+            # Try to find CHANGELOG.md relative to the package.
+            pkg_dir = os.path.dirname(os.path.abspath(__file__))
+            changelog_path = None
+            for candidate in [os.path.join(pkg_dir, '..', 'CHANGELOG.md'),
+                              os.path.join(pkg_dir, 'CHANGELOG.md')]:
+                if os.path.exists(candidate):
+                    changelog_path = candidate
+                    break
+            if changelog_path:
+                with open(changelog_path, 'r', encoding='utf-8') as f:
+                    output.setPlainText(f.read())
+            else:
+                output.setPlainText("CHANGELOG.md not found. See:\n"
+                                    "https://github.com/Bloody-Crow/The-Notebook/blob/main/CHANGELOG.md")
+        except Exception as e:
+            output.setPlainText(f"Error loading changelog: {e}")
+        layout.addWidget(output)
+        btn = QPushButton(_tr('close'))
+        btn.clicked.connect(dlg.accept)
+        layout.addWidget(btn)
+        dlg.exec()
+
     def init_ui(self):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        # --- Top Bar ---
-        top_bar = QHBoxLayout()
-        btn_data = QPushButton(_tr('menu_data'))
-        menu_data = QMenu()
-        menu_data.addAction(_tr('backup'), lambda: self.backup_journal())
-        menu_data.addAction(_tr('restore'), lambda: self.restore_journal())
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('import_notes'), lambda: self.import_folder())
-        menu_data.addAction(_tr('export_html'), lambda: self.export_entry('html'))
-        menu_data.addAction(_tr('export_md'), lambda: self.export_entry('md'))
-        menu_data.addAction(_tr('export_pdf'), lambda: self.export_entry('pdf'))
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('export_all_html'), lambda: self.export_all('html'))
-        menu_data.addAction(_tr('export_all_md'), lambda: self.export_all('md'))
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('on_this_day'), lambda: self.show_on_this_day())
-        menu_data.addAction(_tr('view_stats'), lambda: self.show_statistics())
-        menu_data.addAction(_tr('gallery'), lambda: ImageGalleryDialog(self).exec())
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('search'), lambda: SearchDialog(self, self.metadata).exec())
-        menu_data.addAction(_tr('sync'), lambda: SyncDialog(self, self.metadata).exec())
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('manage_templates'), lambda: self.manage_templates())
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('daily_prompt'), lambda: self.show_daily_prompt())
-        menu_data.addSeparator()
-        menu_data.addAction("🤖 Ask Your Journal...", lambda: self.ask_journal())
-        menu_data.addAction("📅 Generate Summary...", lambda: self.generate_summary())
-        menu_data.addAction("📓 Notebooks...", lambda: self.show_notebooks())
-        menu_data.addSeparator()
-        menu_data.addAction(_tr('trash'), lambda: self.show_trash())
-        menu_data.addAction(_tr('empty_trash'), lambda: self.empty_trash())
-        btn_data.setMenu(menu_data)
+        # --- Menu Bar (standard File/Edit/View/Insert/Tools/Help) ---
+        self._build_menu_bar()
 
-        btn_settings = QPushButton(_tr('menu_settings'))
-        menu_settings = QMenu()
-        menu_fonts = menu_settings.addMenu(_tr('submenu_fonts'))
-        font_map = ["sans-serif", "serif", "monospace"] if CURRENT_LANG == 'en' else ["Tahoma", "Vazirmatn", "sans-serif"]
-        for idx in range(3):
-            act = menu_fonts.addAction(_tr(f'font_{idx+1}'))
-            act.triggered.connect(lambda checked, i=idx, f=font_map: self.change_font(f[i]))
-
-        btn_settings = QPushButton(_tr('menu_settings'))
-        menu_settings = QMenu()
-        menu_fonts = menu_settings.addMenu(_tr('submenu_fonts'))
-        font_map = ["sans-serif", "serif", "monospace"] if CURRENT_LANG == 'en' else ["Tahoma", "Vazirmatn", "sans-serif"]
-        for idx in range(3):
-            act = menu_fonts.addAction(_tr(f'font_{idx+1}'))
-            act.triggered.connect(lambda checked, i=idx, f=font_map: self.change_font(f[i]))
-
-        menu_size = menu_settings.addMenu(_tr('submenu_size'))
-        for size in [10, 12, 13, 14, 16, 18, 20, 24, 28]:
-            act = menu_size.addAction(f"{size} pt")
-            act.triggered.connect(lambda checked, s=size: self.change_font_size(s))
-
-        menu_theme = menu_settings.addMenu(_tr('submenu_theme'))
-        menu_theme.addAction(_tr('theme_dark'), lambda: self.set_theme("dark"))
-        menu_theme.addAction(_tr('theme_light'), lambda: self.set_theme("light"))
-        menu_theme.addAction(_tr('theme_auto'), lambda: self.set_theme("auto"))
-        menu_theme.addAction(_tr('theme_custom'), lambda: self.set_custom_theme())
-        menu_settings.addSeparator()
-        # AI Assistant settings.
-        menu_settings.addAction("🤖 AI Assistant Settings...", lambda: self.show_ai_settings())
-        menu_settings.addSeparator()
-        # Tray toggle — checkable action, persisted in config.
-        act_tray = menu_settings.addAction(_tr('minimize_to_tray'))
-        act_tray.setCheckable(True)
-        act_tray.setChecked(self.config.get('minimize_to_tray', True))
-        act_tray.toggled.connect(self.toggle_minimize_to_tray)
-        btn_settings.setMenu(menu_settings)
-
-        btn_security = QPushButton(_tr('menu_security'))
-        menu_sec = QMenu()
-        menu_sec.addAction(_tr('set_pass'), lambda: self.set_password())
-        menu_sec.addAction(_tr('rem_pass'), lambda: self.remove_password())
-        menu_sec.addSeparator()
-        menu_sec.addAction(_tr('auto_lock'), lambda: self.set_auto_lock())
-        btn_security.setMenu(menu_sec)
-
+        # --- Search Bar (compact, below menu bar) ---
+        search_bar_layout = QHBoxLayout()
+        search_bar_layout.setContentsMargins(8, 4, 8, 4)
         self.search_bar = QLineEdit()
-        self.search_bar.setPlaceholderText(_tr('search_prompt') + " (Enter)  |  Ctrl+Shift+P for Commands")
+        self.search_bar.setPlaceholderText(_tr('search_prompt') + "  (Ctrl+F)")
         self.search_bar.returnPressed.connect(self.run_global_search)
-
-        top_bar.addWidget(btn_data)
-        top_bar.addWidget(btn_settings)
-        top_bar.addWidget(btn_security)
-        top_bar.addStretch()
-        top_bar.addWidget(self.search_bar)
-        main_layout.addLayout(top_bar)
+        search_bar_layout.addWidget(self.search_bar, 1)
+        main_layout.addLayout(search_bar_layout)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         main_layout.addWidget(splitter)

@@ -18,7 +18,8 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QPushButton, QLineEdit,
     QTextEdit, QFormLayout, QGridLayout, QTabWidget,
     QWidget, QMessageBox, QInputDialog, QToolBar, QProgressBar,
-    QTreeWidget, QTreeWidgetItem, QHeaderView
+    QTreeWidget, QTreeWidgetItem, QHeaderView,
+    QComboBox, QCheckBox, QFileDialog, QColorDialog
 )
 from PyQt6.QtCore import Qt, QSize, QTimer
 from PyQt6.QtGui import QPixmap, QIcon
